@@ -96,8 +96,17 @@ func WaitReflector(ctx context.Context, d time.Duration) error {
 	if d <= 0 {
 		return ctx.Err()
 	}
-	time.Sleep(d)
-	return ctx.Err()
+	// Block for the wait window, but return as soon as ctx is cancelled so
+	// the reflector session can be released promptly instead of sleeping
+	// the full window after cancellation.
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 func ParseTWAMPJSON(b []byte) (map[string]int, error) {
